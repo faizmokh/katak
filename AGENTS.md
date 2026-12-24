@@ -1,12 +1,12 @@
 # Working on Katak
 
-These instructions cover the Katak project. Read [README.md](README.md) for the product behavior, shortcuts, build command, and standalone checks.
+These instructions cover the Katak project. Read [README.md](README.md) for the product overview and build command.
 
 ## Product decisions
 
 - Keep one active frog and at most one completion per local calendar day. Preserve unfinished tasks across midnight. Switching tasks must preserve the growth clock and rare encounter roll.
 - Keep the Dock and the pond window as the primary surfaces. Use standard macOS controls, keyboard shortcuts, and toolbar behavior. Honor Reduce Motion in both surfaces.
-- Treat previews as temporary playback. They must never complete a task, reroll a boss, or write history. Skipping a real ending must leave the saved completion intact.
+- Keep previews in debug builds only, behind `#if DEBUG`. Treat them as temporary playback. They must never complete a task, reroll a boss, or write history. Skipping a real ending must leave the saved completion intact.
 - Keep the seven-day pond separate from the full history. Never prune saved completions to match the visible flower count.
 
 ## Source map
@@ -34,8 +34,44 @@ These instructions cover the Katak project. Read [README.md](README.md) for the 
 
 ## Verification
 
-Run the relevant checks in the README and build the app after code or project changes. Extend the standalone checks when changing the behavior they cover.
+Run the relevant standalone checks below and build the app after code or project changes. Extend the standalone checks when changing the behavior they cover.
 
-For UI or animation changes, verify the affected flow on macOS when possible. Use **… → Preview Endings** to check playback without changing saved history. Inspect the window and Dock for clipping, incorrect layering, and the transition back to idle. For task-flow changes, use disposable test data and check selection, switching, completion, undo, and persistence after relaunch.
+For UI or animation changes, verify the affected flow on macOS when possible. Use **… → Preview Endings** in a Debug build to check playback without changing saved history. Inspect the window and Dock for clipping, incorrect layering, and the transition back to idle. For task-flow changes, use disposable test data and check selection, switching, completion, undo, and persistence after relaunch.
 
 Report what ran and which visual or interaction checks remain unverified. A successful render check alone cannot establish that a window or animation looks correct.
+
+## Run the checks
+
+The checks are standalone Swift programs. Run them from the project root.
+
+```sh
+mkdir -p .build/checks
+swiftc Katak/Day.swift Tests/DayChecks.swift -o .build/checks/day
+.build/checks/day
+cp -R Katak/Art .build/checks/
+swiftc Katak/Art.swift Tests/ArtChecks.swift -o .build/checks/art-test
+(cd .build/checks && ./art-test)
+```
+
+The first program checks the daily task lifecycle and JSON round trip. The second renders 1,019 frames, checks dimensions, closed outlines in every pose, the swim lane, the seven Dock animations, the extended window art, all 32 looks, and the short pond reactions, and writes sample PNGs to `.build/checks/`. Inspect the samples for visual issues.
+
+## Release
+
+Katak ships outside the Mac App Store as a notarized Developer ID build that updates itself with Sparkle. Releases are zips on GitHub Releases. The feed is `docs/appcast.xml`, served by GitHub Pages from the `docs/` folder of `main` at `https://faizmokh.github.io/katak/appcast.xml`. That address is `SPARKLE_FEED_URL` in the project and is fixed in every released copy.
+
+One-time setup:
+
+1. Create a **Developer ID Application** certificate in your Apple Developer account and install it in the login keychain.
+2. Store notarization credentials with `xcrun notarytool store-credentials katak-notary`.
+3. Run `scripts/sparkle-key.sh --backup <file>`. It creates the Sparkle signing key in your login keychain if there is none, writes the public key into `SPARKLE_PUBLIC_ED_KEY`, and exports the private key to a file outside the repository. Losing the private key strands every installed copy unless the Developer ID signature still matches.
+4. Enable GitHub Pages for [faizmokh/katak](https://github.com/faizmokh/katak) with `main` and `/docs` as the source.
+
+For each release, pick a version and a build number higher than the last one. Sparkle compares build numbers.
+
+```sh
+TEAM_ID=XXXXXXXXXX scripts/release.sh 0.2.0 2
+```
+
+The script writes both numbers into the project, exports the archive with Developer ID signing for the app and Sparkle helpers, notarizes and staples the app, zips it to `.build/release/updates/`, and adds a signed entry to `docs/appcast.xml`. It sends the archive to Apple for notarization and prints the GitHub publishing commands. Push the tag and publish the zip before pushing the updated feed to main. To add release notes, place `Katak-0.2.0.md` beside the zip and rerun `generate_appcast`.
+
+Katak stays sandboxed, so `Katak/Info.plist` enables Sparkle’s installer service and `Katak/Katak.entitlements` grants outgoing network access and the two Sparkle mach lookups. Do not sign with `--deep`.
