@@ -18,6 +18,9 @@ These instructions cover the Katak project. Read [README.md](README.md) for the 
 | `Katak/Content.swift` | Task selection, queue, editor, menus, dialogs, history |
 | `Katak/Art.swift` | Sprite cropping, composition, timing, Dock rendering |
 | `Katak/Art/` | Bundled PNG atlases |
+| `Katak/Info.plist`, `Katak/Katak.entitlements` | Sparkle feed and key, installer service, sandbox entitlements |
+| `scripts/sparkle-key.sh` | Creates or imports the Sparkle key, writes the public key into the project |
+| `scripts/release.sh` | Developer ID archive, notarization, zip, appcast in `docs/` |
 | `Katak.xcodeproj/project.pbxproj` | Explicit source and resource membership, build and signing settings |
 
 ## Implementation notes
