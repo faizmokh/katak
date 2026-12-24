@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8" standalone="yes"?>
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+    <channel>
+        <title>Katak</title>
+        <link>https://github.com/faizmokh/katak</link>
+        <description>Katak updates for macOS</description>
+        <item>
+            <title>0.1.0</title>
+            <pubDate>Fri, 25 Dec 2026 02:50:24 +0800</pubDate>
+            <sparkle:version>1</sparkle:version>
+            <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/faizmokh/katak/releases/download/v0.1.0/Katak-0.1.0.zip" length="2408653" type="application/octet-stream" sparkle:edSignature="oN8JYWPMZjwGSxFG6IxWkbwM2yulk/CazcgNQU9bYc8jI5W3YTwExi493jYaq4LfErfxp/xymamc+wft0H6tDg=="/>
+        </item>
+    </channel>
+</rss>
