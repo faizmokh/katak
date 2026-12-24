@@ -3,6 +3,10 @@ import Foundation
 struct Todo: Identifiable, Codable, Equatable {
     var id = UUID()
     var title: String
+
+    /// A stable number from the saved identifier. The frog's species and pattern derive from it,
+    /// so a task keeps its look across switches, relaunches, and undo without storing anything new.
+    var variant: Int { Int(id.uuid.0) | Int(id.uuid.1) << 8 }
 }
 
 struct Bloom: Identifiable, Codable {
@@ -10,6 +14,11 @@ struct Bloom: Identifiable, Codable {
     let task: Todo
     let date: Date
     let stage: Int
+    /// How far the frog had grown when eaten, 0–4. Saves from before this field lack it.
+    var size: Int? = nil
+
+    /// A plain stage is its own size. A boss saved without a size only ever appeared fully grown.
+    var growth: Int { size ?? min(stage,4) }
 }
 
 struct Day: Codable {
@@ -24,11 +33,16 @@ struct Day: Codable {
         history.contains { Calendar.current.isDate($0.date, inSameDayAs: now) }
     }
 
-    func stage(_ now: Date) -> Int {
+    /// Growth alone, 0–4: one step for every two hours the clock has run.
+    func size(_ now: Date) -> Int {
         guard active != nil, let started else { return 0 }
-        let elapsed = now.timeIntervalSince(started)
-        if elapsed >= 8 * 3600 { return rare ?? 4 }
-        return max(0, Int(elapsed / 7200))
+        return min(4, max(0, Int(now.timeIntervalSince(started) / 7200)))
+    }
+
+    /// The frog on screen. On a rare day the boss is there from the first choice, so waiting earns nothing.
+    func stage(_ now: Date) -> Int {
+        guard active != nil, started != nil else { return 0 }
+        return rare ?? size(now)
     }
 
     /// How long today's frog has been growing, in words.
@@ -58,7 +72,7 @@ struct Day: Codable {
 
     mutating func finish(_ now: Date) {
         guard let task = active, !done(now) else { return }
-        history.insert(Bloom(task: task, date: now, stage: stage(now)), at: 0)
+        history.insert(Bloom(task: task, date: now, stage: stage(now), size: size(now)), at: 0)
         queue.removeAll { $0.id == task.id }
         selected = nil
     }

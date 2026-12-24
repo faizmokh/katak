@@ -11,6 +11,9 @@ struct Content: View {
     @State private var composing = false
     @State private var fresh = ""
     @FocusState private var composer:Bool
+    @AppStorage("introSeen") private var introSeen = false
+    @State private var shakes = 0
+    private var quick:Animation? { reduced ? nil : .easeOut(duration:0.2) }
     private var queue:[Todo] { store.data.queue.filter { $0.id != store.data.selected } }
     private var choosing:Bool { !store.done && store.data.active == nil }
     // The first-run form has its own fields, so the new-task row is not needed there.
@@ -37,6 +40,7 @@ struct Content: View {
         }
         .frame(width:Pond.width)
         .fixedSize()
+        .tint(TaskField.label)
         .background(Color(nsColor:.textBackgroundColor))
         .ignoresSafeArea(.container,edges:.top)
         // The pond runs under the title bar, so do not let its height be added below the content.
@@ -53,6 +57,16 @@ struct Content: View {
                 Button("Pond History",systemImage:"clock") { store.showHistory = true }.help("Pond History")
                 Menu("More",systemImage:"ellipsis") {
                     if let active = store.data.active { options(active);Divider() }
+                    Menu("Preview Idle Animations") {
+                        ForEach(Art.Idle.allCases, id:\.self) { motion in
+                            Button(motion.rawValue) { store.previewIdle(motion) }
+                        }
+                    }.disabled(reduced || store.playing != nil)
+                    Menu("Preview Dock Animations") {
+                        ForEach(Art.DockAct.allCases, id:\.self) { act in
+                            Button(act.rawValue) { store.previewDock(act) }
+                        }
+                    }.disabled(reduced || store.playing != nil || store.done || store.stage >= 5)
                     Menu("Preview Endings") {
                         ForEach(Art.names.indices,id:\.self) { i in
                             if i == 5 { Divider() }
@@ -64,11 +78,19 @@ struct Content: View {
         }
         .sheet(item:$store.edit) { task in Editor(store:store,task:task) }
         .sheet(isPresented:$store.showHistory) { History(store:store) }
+        .sheet(isPresented:$store.showIntro,onDismiss:{ introSeen = true }) { Intro() }
+        // The intro is for an empty pond. Anyone with tasks or blooms already knows the routine.
+        .onAppear {
+            if !store.data.queue.isEmpty || !store.data.history.isEmpty { introSeen = true }
+            else if !introSeen && store.error == nil { store.showIntro = true }
+        }
         .confirmationDialog("Delete this task?",isPresented:Binding(get:{ removing != nil },set:{ if !$0 { removing=nil } }),presenting:removing) { task in
             Button("Delete",role:.destructive) {
-                store.commit { d in
-                    d.queue.removeAll { $0.id == task.id }
-                    if d.selected == task.id { d.selected = nil }
+                _ = withAnimation(quick) {
+                    store.commit { d in
+                        d.queue.removeAll { $0.id == task.id }
+                        if d.selected == task.id { d.selected = nil }
+                    }
                 }
             }
         } message: { task in Text(task.title) }
@@ -88,14 +110,19 @@ struct Content: View {
                     heading(store.preview == nil ? "Task complete" : "Preview · " + Art.names[stage])
                     Spacer()
                     Button("Skip") { store.stop() }.keyboardShortcut(.cancelAction)
-                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).tint(nil)
                 }
             } else if store.done {
                 HStack(spacing:16) {
                     let title = store.data.history.first?.task.title ?? ""
-                    titled("Done for today",title,lines:2)
-                    Button("Undo") { store.commit { $0.undo(Date()) } }
-                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large)
+                    // The state is the headline here. The finished task steps back to a detail line.
+                    VStack(alignment:.leading,spacing:6) {
+                        heading("Done for today")
+                        note(title).lineLimit(2).help(title)
+                    }
+                    .frame(maxWidth:.infinity,alignment:.leading)
+                    Button("Undo") { if store.commit({ $0.undo(Date()) }) { store.wilt() } }
+                        .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.large).tint(nil)
                 }
             } else if let task = store.data.active {
                 HStack(spacing:16) {
@@ -103,6 +130,7 @@ struct Content: View {
                         .contentShape(Rectangle())
                         .contextMenu { options(task) }
                     primary("Eat the Frog") { store.play() }
+                        .onHover { inside in if inside { store.flinch() } }
                 }
             } else {
                 VStack(alignment:.leading,spacing:6) {
@@ -111,10 +139,12 @@ struct Content: View {
                 }
             }
         }
-        .padding(.vertical,16).padding(.leading,24).padding(.trailing,16)
+        // A 12-point gap under a 28-point corner leaves the primary button a 16-point concentric corner.
+        .padding(.leading,16).padding([.vertical,.trailing],12)
         .frame(maxWidth:.infinity,alignment:.leading)
-        .background(Color(nsColor:.textBackgroundColor),in:.rect(cornerRadius:24))
-        .overlay { RoundedRectangle(cornerRadius:24).strokeBorder(.primary.opacity(0.08)) }
+        .containerShape(.rect(cornerRadius:28))
+        .background(Color(nsColor:.textBackgroundColor),in:.rect(cornerRadius:28))
+        .overlay { RoundedRectangle(cornerRadius:28).strokeBorder(.primary.opacity(0.08)) }
         .shadow(color:.black.opacity(0.1),radius:2,y:1)
         .shadow(color:.black.opacity(0.18),radius:14,y:8)
     }
@@ -123,13 +153,13 @@ struct Content: View {
     /// The first-run form, set straight on the window background.
     private var welcome: some View {
         VStack(alignment:.leading,spacing:12) {
-            Text("What’s on your mind today?").font(.system(size:22,weight:.bold)).accessibilityAddTraits(.isHeader)
-                .padding(.leading,14)
+            Text("What are you putting off?").font(Scale.title).accessibilityAddTraits(.isHeader)
+                .padding(.leading,16)
             VStack(spacing:0) { ForEach(drafts.indices,id:\.self) { field($0) } }
                 .onAppear { draft = 0 }
             HStack(spacing:16) {
-                note("Next, you’ll pick the one to do first.").frame(maxWidth:.infinity,alignment:.leading)
-                    .padding(.leading,14)
+                note("Next, you’ll pick the one you dread most.").frame(maxWidth:.infinity,alignment:.leading)
+                    .padding(.leading,16)
                 primary("Pick a Frog",action:submit)
             }
         }
@@ -137,14 +167,19 @@ struct Content: View {
     /// A small label over the task it describes.
     private func titled(_ label:String,_ title:String,lines:Int) -> some View {
         VStack(alignment:.leading,spacing:3) {
-            Text(label.uppercased()).font(.system(size:12,weight:.semibold)).tracking(0.7).foregroundStyle(TaskField.label)
-            Text(title).font(.system(size:22,weight:.bold)).lineLimit(lines).help(title).accessibilityAddTraits(.isHeader)
+            eyebrow(label,TaskField.label)
+            Text(title).font(Scale.title).lineLimit(lines).help(title).accessibilityAddTraits(.isHeader)
+                .contentTransition(.opacity).animation(quick,value:title)
         }
         .frame(maxWidth:.infinity,alignment:.leading)
         .accessibilityElement(children:.combine)
     }
+    /// The small tracked caps used over a title and over the queue.
+    private func eyebrow(_ text:String,_ color:Color) -> some View {
+        Text(text.uppercased()).font(Scale.label).tracking(0.7).foregroundStyle(color)
+    }
     private func note(_ text:String) -> some View {
-        Text(text).font(.system(size:14)).opacity(0.8)
+        Text(text).font(Scale.detail).foregroundStyle(Ink.note)
     }
     private func field(_ index:Int) -> some View {
         let examples = ["Reply to the landlord","Book the dentist","Finish the slides"]
@@ -153,10 +188,19 @@ struct Content: View {
             .background(TaskField.accent.opacity(draft == index ? 0.1 : 0),in:.rect(cornerRadius:14))
             .contentShape(Rectangle())
             .onTapGesture { draft = index }
+            .modifier(Shake(animatableData:index == 0 ? CGFloat(shakes) : 0))
     }
     private func submit() {
-        guard drafts.contains(where:{ !$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }) else { draft = 0;return }
-        if store.commit({ $0.add(drafts,at:Date()) }) { drafts = ["","",""] }
+        guard drafts.contains(where:{ !$0.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }) else {
+            // Nothing to pick from yet: point back at the first field.
+            draft = 0
+            withAnimation(reduced ? nil : .linear(duration:0.35)) { shakes += 1 }
+            return
+        }
+        if store.commit({ $0.add(drafts,at:Date()) }) {
+            drafts = ["","",""]
+            if store.data.active != nil { store.hop() }
+        }
     }
     private func compose() {
         guard store.playing == nil else { return }
@@ -172,7 +216,7 @@ struct Content: View {
     /// Return adds the task and keeps the row open for another. Return on an empty row closes it.
     private func add(_ list:ScrollViewProxy) {
         guard !fresh.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty else { close();return }
-        guard store.commit({ $0.add([fresh],at:Date()) }) else { return }
+        guard withAnimation(quick,{ store.commit({ $0.add([fresh],at:Date()) }) }) else { return }
         fresh = ""
         composer = true
         if let added = store.data.queue.last?.id {
@@ -187,7 +231,7 @@ struct Content: View {
                 .onExitCommand { close() }
                 // Line the text up with the task names in the rows below.
                 .padding(.leading,-4)
-            Text("Return to add").font(.system(size:13)).foregroundStyle(.secondary).padding(.trailing,14)
+            Text("Return to add").font(Scale.detail).foregroundStyle(Ink.note).padding(.trailing,14)
                 .opacity(fresh.isEmpty ? 0 : 1).accessibilityHidden(true)
         }
         .background(TaskField.accent.opacity(0.1),in:.rect(cornerRadius:14))
@@ -203,17 +247,15 @@ struct Content: View {
     private func heading(_ text:String) -> some View {
         HStack(spacing:10) {
             Flower(index:0)
-            Text(text).font(.system(size:22,weight:.bold)).accessibilityAddTraits(.isHeader)
+            Text(text).font(Scale.title).accessibilityAddTraits(.isHeader)
         }
     }
     private func primary(_ title:String,action:@escaping ()->Void) -> some View {
-        Button(action:action) {
-            Text(title).fontWeight(.semibold).foregroundStyle(Color(red:0.11,green:0.13,blue:0.22)).padding(.horizontal,8)
-        }
+        Button(title,action:action)
         // Return belongs to the new-task row while it is open, so it can never eat the frog by accident.
         .keyboardShortcut(composing ? nil : .defaultAction)
-        .buttonStyle(.borderedProminent).buttonBorderShape(.capsule).controlSize(.extraLarge)
-        .tint(Color(red:0.39,green:0.86,blue:0.65))
+        // Corners follow the card's container shape, inset by its padding.
+        .buttonStyle(Gloss(shape:ConcentricRectangle(corners:.concentric,isUniform:true)))
         .fixedSize()
     }
     @ViewBuilder private var upNext: some View {
@@ -222,21 +264,26 @@ struct Content: View {
                 withAnimation(reduced ? nil : .easeOut(duration:0.2)) { store.expanded.toggle() }
             } label: {
                 HStack(spacing:8) {
-                    Text("Up Next").fontWeight(.semibold)
-                    Text("\(queue.count)").foregroundStyle(.secondary)
+                    eyebrow("Up Next · \(queue.count)",Ink.note)
+                        .contentTransition(.numericText()).animation(quick,value:queue.count)
                     Spacer()
-                    Image(systemName:store.expanded ? "chevron.up" : "chevron.down").foregroundStyle(.secondary)
-                }.font(.system(size:16)).frame(height:40).contentShape(Rectangle())
+                    Image(systemName:"chevron.down").font(Scale.detail).foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(store.expanded ? 180 : 0))
+                }.frame(height:40).contentShape(Rectangle())
             }.buttonStyle(.plain).padding(.horizontal,32)
+            .accessibilityLabel("Up Next, \(queue.count)")
         }
         ScrollViewReader { list in
             VStack(spacing:0) {
                 if composing { newTask(list) }
                 if (choosing || store.expanded) && !queue.isEmpty {
-                    ScrollView {
-                        VStack(spacing:0) { ForEach(queue) { row($0).id($0.id) } }
+                    // Up to five rows sit at their own height, so a long title can wrap while choosing.
+                    let rows = VStack(spacing:0) {
+                        ForEach(queue) { row($0).id($0.id).transition(reduced ? .identity : .opacity.combined(with:.offset(y:-8))) }
                     }
-                    .frame(height:CGFloat(min(5,queue.count))*44)
+                    Group {
+                        if queue.count <= 5 { rows } else { ScrollView { rows }.frame(height:5*44) }
+                    }
                     .padding(.horizontal,16)
                 }
             }
@@ -249,19 +296,26 @@ struct Content: View {
             Button {
                 if store.done { store.edit = task }
                 else {
-                    store.commit { $0.choose(task.id,at:Date()) }
+                    if store.commit({ $0.choose(task.id,at:Date()) }) { store.hop() }
                     store.expanded = false
                 }
             } label: {
                 HStack(spacing:12) {
+                    // The row's frog perks up under the pointer.
                     Image(decorative:Art.tile("idle0",0),scale:1).interpolation(.none)
-                    Text(task.title).font(.system(size:16)).lineLimit(1)
+                        .offset(y:shown ? -2 : 0)
+                        .animation(reduced ? nil : .spring(duration:0.25,bounce:0.6),value:shown)
+                    // Choosing is when the whole title matters, so give it a second line.
+                    Text(task.title).font(Scale.body).lineLimit(choosing ? 2 : 1).multilineTextAlignment(.leading)
+                        .padding(.vertical,choosing ? 6 : 0)
                     Spacer()
                     if !store.done {
-                        Text(choosing ? "Choose" : "Switch").fontWeight(.medium).foregroundStyle(.tint)
+                        Text(choosing ? "Choose" : "Switch").font(Scale.detail.weight(.medium)).foregroundStyle(.tint)
                             .opacity(shown || choosing ? 1 : 0)
+                            .offset(x:shown || choosing ? 0 : 6)
+                            .animation(reduced ? nil : .easeOut(duration:0.15),value:shown)
                     }
-                }.frame(maxHeight:.infinity).contentShape(Rectangle())
+                }.frame(minHeight:44).contentShape(Rectangle())
             }
             .buttonStyle(.plain).help(task.title)
             .accessibilityLabel(store.done ? "Edit \(task.title)" : "\(choosing ? "Choose" : "Switch to") \(task.title)")
@@ -272,7 +326,7 @@ struct Content: View {
                 .opacity(shown ? 1 : 0)
         }
         .padding(.leading,16)
-        .frame(height:44)
+        .frame(minHeight:44)
         .background(.quaternary.opacity(shown ? 0.6 : 0),in:.rect(cornerRadius:14))
         .onHover { inside in
             if inside { hovered = task.id } else if hovered == task.id { hovered = nil }
@@ -283,6 +337,61 @@ struct Content: View {
         Button("Edit Task…") { store.edit = task }
         Button("Delete Task…",role:.destructive) { removing = task }
     }
+}
+
+/// A short sideways shake that ends where it began. Each whole step of the value is one shake.
+struct Shake: GeometryEffect {
+    var animatableData:CGFloat
+    func effectValue(size:CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX:6*sin(animatableData * .pi*4),y:0))
+    }
+}
+
+/// The four text sizes. Every label in the app uses one of these.
+enum Scale {
+    static let title = Font.system(size:22,weight:.bold)
+    static let body = Font.system(size:16)
+    static let detail = Font.system(size:13)
+    static let label = Font.system(size:12,weight:.semibold)
+}
+
+/// The two quieter text colors: notes and metadata, then placeholders.
+enum Ink {
+    static let note = Color.primary.opacity(0.62)
+    static let hint = Color.primary.opacity(0.36)
+}
+
+/// The glossy mint button for the one loud action on the card. It darkens and settles while held.
+struct Gloss<Outline:Shape>: ButtonStyle {
+    /// A capsule by default. The card passes a shape concentric with its own corners.
+    var shape:Outline
+    /// Sized to sit beside a large system button, as in the editor.
+    var compact = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    func makeBody(configuration:Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let deep = Color(red:0.13,green:0.50,blue:0.36)
+        let fill = pressed
+            ? [Color(red:0.33,green:0.78,blue:0.58),Color(red:0.27,green:0.70,blue:0.51)]
+            : [Color(red:0.53,green:0.94,blue:0.75),Color(red:0.31,green:0.79,blue:0.58)]
+        return configuration.label
+            .font((compact ? Scale.detail : Scale.body).weight(.semibold)).foregroundStyle(Color(red:0.11,green:0.13,blue:0.22))
+            .padding(.horizontal,compact ? 16 : 24).frame(height:compact ? 28 : 40)
+            .background(LinearGradient(colors:fill,startPoint:.top,endPoint:.bottom),in:shape)
+            // A concentric shape can’t be inset, so each border is stroked at double width and clipped to its inner half.
+            .overlay { shape.stroke(LinearGradient(colors:[.white.opacity(pressed ? 0.15 : 0.6),.white.opacity(0)],startPoint:.top,endPoint:.center),lineWidth:2).clipShape(shape) }
+            .overlay { shape.stroke(deep.opacity(0.35),lineWidth:1).clipShape(shape) }
+            .shadow(color:deep.opacity(pressed ? 0.2 : 0.4),radius:pressed ? 2 : (compact ? 4 : 7),y:pressed ? 1 : (compact ? 2 : 4))
+            .shadow(color:.black.opacity(0.15),radius:0.5,y:0.5)
+            .scaleEffect(pressed ? 0.98 : 1)
+            .opacity(enabled ? 1 : 0.5)
+            .contentShape(shape)
+            .animation(reduced ? nil : .easeOut(duration:0.08),value:pressed)
+    }
+}
+extension Gloss where Outline == Capsule {
+    init(compact:Bool = false) { self.init(shape:Capsule(),compact:compact) }
 }
 
 /// A task name beside a lily pad. A frog hops on once there is text. The caller owns focus.
@@ -312,8 +421,8 @@ struct TaskField: View {
             .animation(reduced ? nil : .spring(duration:0.3,bounce:0.45),value:filled)
             .accessibilityHidden(true)
             // The prompt needs a plain color: hierarchical styles draw it as solid text.
-            TextField(label,text:$text,prompt:Text(prompt).foregroundStyle(Color.primary.opacity(0.5)))
-                .labelsHidden().textFieldStyle(.plain).font(.system(size:16)).tint(Self.accent)
+            TextField(label,text:$text,prompt:Text(prompt).foregroundStyle(Ink.hint))
+                .labelsHidden().textFieldStyle(.plain).font(Scale.body).tint(Self.accent)
                 .accessibilityLabel(label)
         }
         .padding(.horizontal,14).frame(height:44)
@@ -353,7 +462,7 @@ struct Editor: View {
     var body: some View {
         let clean = title.trimmingCharacters(in:.whitespacesAndNewlines)
         VStack(alignment:.leading,spacing:16) {
-            Text("Edit Task").font(.system(size:22,weight:.bold))
+            Text("Edit Task").font(Scale.title)
             TaskField(label:"Task name",prompt:"Task name",text:$title)
                 .focused($focused)
                 .contentShape(Rectangle())
@@ -367,40 +476,125 @@ struct Editor: View {
                     if store.commit({ d in
                         if let i=d.queue.firstIndex(where:{$0.id==task.id}) { d.queue[i].title = clean }
                     }) { dismiss() }
-                } label: {
-                    Text("Save").fontWeight(.semibold).foregroundStyle(Color(red:0.11,green:0.13,blue:0.22)).padding(.horizontal,4)
-                }
+                } label: { Text("Save") }
                 .disabled(clean.isEmpty).keyboardShortcut(.defaultAction)
-                .buttonStyle(.borderedProminent).tint(Color(red:0.39,green:0.86,blue:0.65))
+                .buttonStyle(Gloss(compact:true))
             }
             .buttonBorderShape(.capsule).controlSize(.large)
         }.padding(24).frame(width:400).onAppear { title=task.title;focused=true }
     }
 }
 
+/// Three steps shown once on an empty pond, and again from the Help menu.
+struct Intro: View {
+    @Environment(\.dismiss) private var dismiss
+    @State private var step:Int
+    init(step:Int = 0) { _step = State(initialValue:step) }
+    private static let steps = [
+        ("List what you’re putting off","Add the tasks you keep avoiding. As many as you like."),
+        ("Pick one. That’s today’s frog","Choose the one you dread most and do it first. The rest wait in Up Next."),
+        ("Eat it. Done for today","You get a flower, and Katak rests until tomorrow. Then you pick the next frog. One a day, no more.")
+    ]
+    // The pond at two art pixels to the point, so the sheet is one scene wide.
+    private static let width = CGFloat(208*2)
+    var body: some View {
+        VStack(alignment:.leading,spacing:0) {
+            art.frame(width:Self.width,height:96*2).clipped().accessibilityHidden(true)
+            VStack(alignment:.leading,spacing:8) {
+                Text(Self.steps[step].0).font(Scale.title).accessibilityAddTraits(.isHeader)
+                Text(Self.steps[step].1).font(Scale.body).foregroundStyle(Ink.note).fixedSize(horizontal:false,vertical:true)
+            }
+            .padding(.horizontal,24).padding(.top,20)
+            // Tall enough for the longest step, so the buttons never move.
+            .frame(height:124,alignment:.topLeading)
+            HStack(spacing:8) {
+                HStack(spacing:6) {
+                    ForEach(Self.steps.indices,id:\.self) { i in
+                        Circle().fill(.primary.opacity(i == step ? 0.85 : 0.2)).frame(width:7,height:7)
+                    }
+                }
+                .accessibilityElement().accessibilityLabel("Step \(step+1) of \(Self.steps.count)")
+                Spacer()
+                if step == 0 {
+                    Button("Skip") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.bordered)
+                } else {
+                    Button("Back") { step -= 1 }.buttonStyle(.bordered)
+                }
+                Button(step == Self.steps.count-1 ? "Get Started" : "Next") {
+                    if step == Self.steps.count-1 { dismiss() } else { step += 1 }
+                }
+                .keyboardShortcut(.defaultAction).buttonStyle(Gloss(compact:true))
+            }
+            .buttonBorderShape(.capsule).controlSize(.large)
+            .padding(.horizontal,24).padding(.bottom,24)
+        }
+        .frame(width:Self.width)
+    }
+    @ViewBuilder private var art: some View {
+        if step == 0 {
+            VStack(spacing:8) {
+                ForEach(["Reply to the landlord","Book the dentist","Finish the slides"],id:\.self) { title in
+                    HStack(spacing:12) {
+                        ZStack(alignment:.bottom) {
+                            LilyPad()
+                            Image(decorative:Art.tile("idle0",0),scale:1).interpolation(.none).padding(.bottom,5)
+                        }.frame(width:30,height:34,alignment:.bottom)
+                        Text(title).font(Scale.body)
+                        Spacer()
+                    }
+                    .padding(.horizontal,14).frame(width:280,height:44).fieldCard()
+                }
+            }
+            .frame(maxWidth:.infinity,maxHeight:.infinity).background(TaskField.accent.opacity(0.14))
+        } else {
+            // Midday with the frog waiting, then night with the day's flower in its place.
+            let scene = Art.scene(stage:0,hour:step == 1 ? 12 : 21,tick:0,elapsed:nil,done:step == 2)
+            Image(decorative:scene,scale:1).interpolation(.none).resizable()
+        }
+    }
+}
+
 struct History: View {
     var store:Store
     @Environment(\.dismiss) var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @State private var shown = false
     var body: some View {
-        VStack {
+        // Flowers bloom in one after another the first time the sheet draws.
+        let visible = shown || reduced
+        VStack(spacing:12) {
             HStack {
-                Text("Pond History").font(.title.bold())
+                Text("Pond History").font(Scale.title).accessibilityAddTraits(.isHeader)
                 Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.keyboardShortcut(.defaultAction).buttonStyle(Gloss(compact:true))
             }
             if store.data.history.isEmpty {
-                ContentUnavailableView("No blooms yet",systemImage:"leaf",description:Text("Finish today’s frog to grow your first flower."))
+                ContentUnavailableView {
+                    Label { Text("No blooms yet") } icon: {
+                        LilyPad().scaleEffect(3).frame(width:78,height:24).padding(.bottom,8)
+                    }
+                } description: { Text("Finish today’s frog to grow your first flower.") }
             } else {
-                List(store.data.history) { bloom in
-                    HStack {
-                        Flower(index:bloom.stage)
-                        VStack(alignment:.leading) {
-                            Text(bloom.task.title).font(.headline)
-                            Text(bloom.date.formatted(date:.abbreviated,time:.shortened)+"  ·  "+Art.names[bloom.stage]).foregroundStyle(.secondary)
+                List(Array(store.data.history.enumerated()),id:\.element.id) { index,bloom in
+                    HStack(spacing:12) {
+                        Flower(index:bloom.stage,size:bloom.growth)
+                            .scaleEffect(visible ? 1 : 0.4,anchor:.bottom)
+                        VStack(alignment:.leading,spacing:2) {
+                            Text(bloom.task.title).font(Scale.body)
+                            Text(Self.detail(bloom)).font(Scale.detail).foregroundStyle(Ink.note)
                         }
                     }
+                    .padding(.vertical,2)
+                    .opacity(visible ? 1 : 0)
+                    .animation(.spring(duration:0.35,bounce:0.4).delay(Double(min(index,10))*0.04),value:shown)
                 }
             }
-        }.padding(20).frame(width:480,height:390)
+        }.padding(20).frame(width:480,height:390).onAppear { shown = true }
+    }
+    /// "24 Dec · Tiny frog". The year appears only for earlier years, and bosses already carry their own name.
+    private static func detail(_ bloom:Bloom) -> String {
+        let thisYear = Calendar.current.isDate(bloom.date,equalTo:Date(),toGranularity:.year)
+        let day = bloom.date.formatted(thisYear ? .dateTime.day().month(.abbreviated) : .dateTime.day().month(.abbreviated).year())
+        return day+" · "+Art.names[bloom.stage]+(bloom.stage < 5 ? " frog" : "")
     }
 }
