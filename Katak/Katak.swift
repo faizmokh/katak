@@ -4,10 +4,11 @@ import Sparkle
 @main
 struct KatakApp: App {
     @State private var store = Store()
-    /// Stays idle until a release build carries a Sparkle public key, so local builds never prompt.
+    #if !DEBUG
     private let updates = SPUStandardUpdaterController(
         startingUpdater:!(Bundle.main.object(forInfoDictionaryKey:"SUPublicEDKey") as? String ?? "").isEmpty,
         updaterDelegate:nil, userDriverDelegate:nil)
+    #endif
     var body: some Scene {
         Window("Katak", id: "pond") {
             Content(store:store)
@@ -21,9 +22,11 @@ struct KatakApp: App {
                 Button("Pond History") { store.showHistory = true }
                     .keyboardShortcut("h",modifiers:[.command,.shift])
             }
+            #if !DEBUG
             CommandGroup(after:.appInfo) {
                 CheckForUpdates(updater:updates.updater)
             }
+            #endif
             CommandGroup(replacing:.help) {
                 Button("How Katak Works") { store.showIntro = true }
             }
@@ -207,6 +210,7 @@ struct CheckForUpdates: View {
         lastDock = key
         Art.dock(stage:frog,hour:hour,done:completed,tick:tick,idle:motion,idleFrame:frame,look:look,act:act)
     }
+    #if DEBUG
     func previewDock(_ act: Art.DockAct) {
         guard !reduced else { return }
         stop()
@@ -221,6 +225,7 @@ struct CheckForUpdates: View {
         idlePreview = motion
         refreshDock(at:idleBegan)
     }
+    #endif
     @discardableResult func commit(_ change: (inout Day)->Void) -> Bool {
         guard safeToWrite else { error = "The pond is read-only because its saved file couldn’t be opened."; return false }
         var next = data

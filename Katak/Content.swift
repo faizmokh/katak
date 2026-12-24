@@ -19,6 +19,14 @@ struct Content: View {
     // The first-run form has its own fields, so the new-task row is not needed there.
     private var firstRun:Bool { !store.done && store.data.active == nil && queue.isEmpty }
     private var welcoming:Bool { store.playing == nil && firstRun }
+    /// Previews fill the More menu in debug builds. Release builds only offer the active task's options.
+    private var moreEmpty:Bool {
+        #if DEBUG
+        false
+        #else
+        store.data.active == nil
+        #endif
+    }
     private var listed:Bool { store.playing == nil && (!queue.isEmpty || composing) }
     var body: some View {
         VStack(spacing:0) {
@@ -56,7 +64,9 @@ struct Content: View {
             ToolbarItemGroup(placement:.primaryAction) {
                 Button("Pond History",systemImage:"clock") { store.showHistory = true }.help("Pond History")
                 Menu("More",systemImage:"ellipsis") {
-                    if let active = store.data.active { options(active);Divider() }
+                    if let active = store.data.active { options(active) }
+                    #if DEBUG
+                    if store.data.active != nil { Divider() }
                     Menu("Preview Idle Animations") {
                         ForEach(Art.Idle.allCases, id:\.self) { motion in
                             Button(motion.rawValue) { store.previewIdle(motion) }
@@ -73,7 +83,10 @@ struct Content: View {
                             Button(Art.names[i]) { store.play(i) }
                         }
                     }
-                }.menuIndicator(.hidden)
+                    #endif
+                }
+                .menuIndicator(.hidden)
+                .disabled(moreEmpty)
             }
         }
         .sheet(item:$store.edit) { task in Editor(store:store,task:task) }
