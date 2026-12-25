@@ -5,6 +5,31 @@
         <link>https://github.com/faizmokh/katak</link>
         <description>Katak updates for macOS</description>
         <item>
+            <title>0.2.0</title>
+            <pubDate>Fri, 25 Dec 2026 22:05:59 +0800</pubDate>
+            <sparkle:version>2</sparkle:version>
+            <sparkle:shortVersionString>0.2.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <enclosure url="https://github.com/faizmokh/katak/releases/download/v0.2.0/Katak-0.2.0.zip" length="2441064" type="application/octet-stream" sparkle:edSignature="Trw4HeZyaiUzl3p2HgfwGAeVTyBraWrLoPYkF3FPwS66gcMpTMZ+lUv0+RdNo8/VFzIJr95ZOD5Kgkbw6dOEAg=="/>
+            <description sparkle:format="markdown"><![CDATA[## What's new
+
+- A tidier look across the whole app, in light and dark.
+- Today's card shows your task's own frog, how long it has been growing, and the flower you earned.
+- Every frog in Up Next has its own color.
+- The options button on each task is always visible.
+- Closing the window keeps your frog in the Dock. Click the Dock icon to bring the pond back.
+- The intro is simpler, with one button per step.
+
+## Fixed
+
+- The task field in Edit Task was invisible in dark mode.
+- Placeholder text was too faint to read.
+- The Pick a Frog button had square corners.
+- The cream flower disappeared on white in Pond History.
+- Flowers in the pond now have names for VoiceOver.
+]]></description>
+        </item>
+        <item>
             <title>0.1.0</title>
             <pubDate>Fri, 25 Dec 2026 02:50:24 +0800</pubDate>
             <sparkle:version>1</sparkle:version>
