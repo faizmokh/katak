@@ -305,7 +305,19 @@ struct Pond: View {
     var height: CGFloat
     var fade: Bool
     @State private var hovered: UUID?
+    @FocusState private var focused: UUID?
     var body: some View {
+        ZStack(alignment:.topLeading) {
+            scene
+            flowers
+        }
+        .frame(width:Self.width,height:height,alignment:.top).clipped()
+        .contentShape(Rectangle())
+        .gesture(SpatialTapGesture().onEnded { tap in
+            store.poke(x:Int(tap.location.x)/Self.pixel,y:96-Int(tap.location.y)/Self.pixel)
+        })
+    }
+    private var scene: some View {
         TimelineView(.animation(minimumInterval:store.playing == nil ? 1/Double(Art.Idle.rate) : 0.05, paused:store.reduced)) { clock in
             let running = store.playing != nil
             let elapsed = max(0,clock.date.timeIntervalSince(store.began))
@@ -324,46 +336,43 @@ struct Pond: View {
                                   sparkle:store.frames(since:store.popBegan,at:clock.date,length:Art.sparkleFrames),
                                   ripples:running ? [] : ripples,wilt:wilt ?? 0)
             let img = Art.window(scene,rows:Int((height/CGFloat(Self.pixel)).rounded(.up)),fade:fade,tick:tick)
-            ZStack(alignment:.topLeading) {
-                Image(decorative:img,scale:1).interpolation(.none).resizable()
-                    .frame(width:Self.width,height:CGFloat(img.height*Self.pixel))
-                let recent = store.data.history.filter { bloom in
-                    let age = Calendar.current.dateComponents([.day],from:Calendar.current.startOfDay(for:bloom.date),to:Calendar.current.startOfDay(for:store.now)).day ?? -1
-                    return age >= 1 && age <= 6
-                }
-                ForEach(Array(recent.enumerated()), id:\.element.id) { i,item in
-                    let spots = [(12,74),(180,72),(39,84),(154,84),(28,67),(160,67)]
-                    let point = spots[i%6]
-                    let lifted = hovered == item.id
-                    // A hovered flower lifts one art pixel and names its task at once. A click opens the full history.
-                    Flower(index:item.stage,size:item.growth)
-                        .offset(y:lifted ? -CGFloat(Self.pixel) : 0)
-                        .animation(store.reduced ? nil : .spring(duration:0.25,bounce:0.5),value:lifted)
-                        .overlay(alignment:point.0 > 104 ? .bottomTrailing : .bottomLeading) {
-                            if lifted {
-                                Text(item.task.title).font(Scale.detail).lineLimit(1)
-                                    .padding(.horizontal,10).padding(.vertical,5)
-                                    .background(Color(nsColor:.textBackgroundColor),in:.capsule)
-                                    .shadow(color:.black.opacity(0.2),radius:3,y:1)
-                                    .frame(maxWidth:260).fixedSize()
-                                    .offset(y:-36).allowsHitTesting(false)
-                            }
-                        }
-                        .contentShape(Rectangle())
-                        .onHover { inside in
-                            if inside { hovered = item.id } else if hovered == item.id { hovered = nil }
-                        }
-                        .onTapGesture { store.showHistory = true }
-                        .offset(x:CGFloat(point.0*Self.pixel),y:CGFloat(point.1*Self.pixel))
-                        .zIndex(lifted ? 1 : 0)
+            Image(decorative:img,scale:1).interpolation(.none).resizable()
+                .frame(width:Self.width,height:CGFloat(img.height*Self.pixel))
+        }
+    }
+    /// The last six days' flowers. They sit apart from the clock above, so keyboard focus is never rebuilt mid-frame.
+    private var flowers: some View {
+        let recent = store.data.history.filter { bloom in
+            let age = Calendar.current.dateComponents([.day],from:Calendar.current.startOfDay(for:bloom.date),to:Calendar.current.startOfDay(for:store.now)).day ?? -1
+            return age >= 1 && age <= 6
+        }
+        return ForEach(Array(recent.enumerated()), id:\.element.id) { i,item in
+            let spots = [(12,74),(180,72),(39,84),(154,84),(28,67),(160,67)]
+            let point = spots[i%6]
+            let lifted = hovered == item.id || focused == item.id
+            // Under the pointer or keyboard focus, a flower lifts one art pixel and names its task at once.
+            Button { store.showHistory = true } label: {
+                Flower(index:item.stage,size:item.growth).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).focused($focused,equals:item.id)
+            .accessibilityLabel("\(item.task.title), \(item.day)").accessibilityHint("Opens Pond History")
+            .offset(y:lifted ? -CGFloat(Self.pixel) : 0)
+            .animation(store.reduced ? nil : Motion.spring,value:lifted)
+            .overlay(alignment:point.0 > 104 ? .bottomTrailing : .bottomLeading) {
+                if lifted {
+                    Text(item.task.title+" · "+item.day).font(Scale.detail).foregroundStyle(Palette.surface).lineLimit(1)
+                        .padding(.horizontal,Space.m).padding(.vertical,Space.xs)
+                        .background(Palette.ink,in:.capsule)
+                        .frame(maxWidth:260).fixedSize()
+                        .offset(y:-36).allowsHitTesting(false).accessibilityHidden(true)
                 }
             }
+            .onHover { inside in
+                if inside { hovered = item.id } else if hovered == item.id { hovered = nil }
+            }
+            .offset(x:CGFloat(point.0*Self.pixel),y:CGFloat(point.1*Self.pixel))
+            .zIndex(lifted ? 1 : 0)
         }
-        .frame(width:Self.width,height:height,alignment:.top).clipped()
-        .contentShape(Rectangle())
-        .gesture(SpatialTapGesture().onEnded { tap in
-            store.poke(x:Int(tap.location.x)/Self.pixel,y:96-Int(tap.location.y)/Self.pixel)
-        })
     }
 }
 
@@ -371,15 +380,15 @@ struct Pond: View {
 struct Flower: View {
     let index:Int
     var size = 1
+    /// Points per art pixel. Three matches the pond's grid.
+    var pixel = Pond.pixel
     var body: some View {
         Canvas { c,_ in
             let petals:[(Int,Int)] = [(0xff86ae,0xffc8db),(0xffa552,0xffd6b1),(0xfff3dc,0xfffaef),(0xb58be8,0xddcaf5),(0xffd84f,0xffedaf)]
             let color = petals[index%5]
-            // Fifteen by nine art pixels, matching the pond's grid.
+            // Fifteen by nine art pixels.
             func block(_ x:Int,_ y:Int,_ w:Int,_ h:Int,_ hex:Int) {
-                let fill = Color(red:Double(hex>>16&255)/255,green:Double(hex>>8&255)/255,blue:Double(hex&255)/255)
-                let p = Pond.pixel
-                c.fill(Path(CGRect(x:x*p,y:y*p,width:w*p,height:h*p)),with:.color(fill))
+                c.fill(Path(CGRect(x:x*pixel,y:y*pixel,width:w*pixel,height:h*pixel)),with:.color(Color(hex:hex)))
             }
             block(1,7,13,2,0x245c4a)
             block(0,6,15,2,0x7dbd4d)
@@ -404,6 +413,6 @@ struct Flower: View {
                 block(5,0,5,6,color.1)
                 block(6,4,3,2,0xffd34d)
             }
-        }.frame(width:CGFloat(15*Pond.pixel),height:CGFloat(9*Pond.pixel)).accessibilityHidden(true)
+        }.frame(width:CGFloat(15*pixel),height:CGFloat(9*pixel)).accessibilityHidden(true)
     }
 }

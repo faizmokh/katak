@@ -15,6 +15,7 @@ These instructions cover the Katak project. Read [README.md](README.md) for the 
 | --- | --- |
 | `Katak/Day.swift` | Codable task and bloom models, daily transitions, growth and rare rolls |
 | `Katak/Katak.swift` | App scene, main-actor Store, persistence, playback, Dock refresh, pond and flowers |
+| `Katak/Components.swift` | Shared colors, text sizes, spacing, motion, buttons, card, rows, list header, sheet layout |
 | `Katak/Content.swift` | Task selection, queue, editor, menus, dialogs, history |
 | `Katak/Art.swift` | Sprite cropping, composition, timing, Dock rendering |
 | `Katak/Art/` | Bundled PNG atlases |
@@ -30,6 +31,7 @@ These instructions cover the Katak project. Read [README.md](README.md) for the 
 - Keep saved identifiers and stage indices stable. Provide decoding defaults or migration tests when changing the schema. Never run tests against the user’s real pond file.
 - Preserve the order in `Art.names`. Indices 0–4 map to idle and eating sheets. Indices 5–9 map to boss sheets 0–4. History stores these indices, and several views use them for lookup.
 - Atlases use 16 columns. Keep nearest-neighbor rendering. When changing artwork, check tile dimensions, frame counts, timing, and Dock crops together. The Xcode resource folder must retain the `Art/` subdirectory in the built bundle.
+- Build interface pieces from `Components.swift`. Take colors, spacing, corners, and animations from its enums. Mint buttons are for actions that change the day, gray ones for closing or stepping back. Draw flowers on water only.
 - The project lists Swift files explicitly. Add new app files to the Katak target and keep the standalone test entry points out of it. Place generated builds and test output under `.build/`.
 
 ## Verification

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		00000000000000000000001E /* Katak.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000014 /* Katak.swift */; };
+		0000000000000000000000C2 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0000000000000000000000C1 /* Components.swift */; };
 		00000000000000000000001F /* Content.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000015 /* Content.swift */; };
 		000000000000000000000020 /* Day.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000016 /* Day.swift */; };
 		000000000000000000000021 /* Art.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000000000000000000000017 /* Art.swift */; };
@@ -19,6 +20,7 @@
 /* Begin PBXFileReference section */
 		000000000000000000000007 /* Katak.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Katak.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		000000000000000000000014 /* Katak.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Katak.swift; sourceTree = "<group>"; };
+		0000000000000000000000C1 /* Components.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Components.swift; sourceTree = "<group>"; };
 		000000000000000000000015 /* Content.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Content.swift; sourceTree = "<group>"; };
 		000000000000000000000016 /* Day.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Day.swift; sourceTree = "<group>"; };
 		000000000000000000000017 /* Art.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Art.swift; sourceTree = "<group>"; };
@@ -60,6 +62,7 @@
 			isa = PBXGroup;
 			children = (
 				000000000000000000000014 /* Katak.swift */,
+				0000000000000000000000C1 /* Components.swift */,
 				000000000000000000000015 /* Content.swift */,
 				000000000000000000000016 /* Day.swift */,
 				000000000000000000000017 /* Art.swift */,
@@ -140,6 +143,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				00000000000000000000001E /* Katak.swift in Sources */,
+				0000000000000000000000C2 /* Components.swift in Sources */,
 				00000000000000000000001F /* Content.swift in Sources */,
 				000000000000000000000020 /* Day.swift in Sources */,
 				000000000000000000000021 /* Art.swift in Sources */,
