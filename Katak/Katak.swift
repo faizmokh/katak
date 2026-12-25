@@ -1,8 +1,15 @@
 import SwiftUI
 import Sparkle
 
+/// Closing the pond leaves the frog in the Dock. Clicking the Dock icon brings the window back.
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+}
+
 @main
 struct KatakApp: App {
+    @NSApplicationDelegateAdaptor private var delegate: AppDelegate
+    @Environment(\.openWindow) private var openWindow
     @State private var store = Store()
     #if !DEBUG
     private let updates = SPUStandardUpdaterController(
@@ -17,9 +24,9 @@ struct KatakApp: App {
         .windowResizability(.contentSize)
         .commands {
             CommandGroup(replacing:.newItem) {
-                Button("New Task") { store.newTask += 1 }
+                Button("New Task") { openWindow(id:"pond");store.newTask = true }
                     .keyboardShortcut("n")
-                Button("Pond History") { store.showHistory = true }
+                Button("Pond History") { openWindow(id:"pond");store.showHistory = true }
                     .keyboardShortcut("h",modifiers:[.command,.shift])
             }
             #if !DEBUG
@@ -28,7 +35,7 @@ struct KatakApp: App {
             }
             #endif
             CommandGroup(replacing:.help) {
-                Button("How Katak Works") { store.showIntro = true }
+                Button("How Katak Works") { openWindow(id:"pond");store.showIntro = true }
             }
         }
     }
@@ -49,8 +56,8 @@ struct CheckForUpdates: View {
     var data = Day()
     var now = Date()
     var edit: Todo?
-    /// Bumped to ask the window for its new-task row, from the toolbar or the menu.
-    var newTask = 0
+    /// Asks the window for its new-task row, from the toolbar or the menu. It stays set until a window answers.
+    var newTask = false
     var showHistory = false
     var showIntro = false
     var error: String?

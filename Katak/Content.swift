@@ -58,7 +58,7 @@ struct Content: View {
         .toolbar {
             ToolbarSpacer(.flexible,placement:.primaryAction)
             ToolbarItem(placement:.primaryAction) {
-                Button("New Task",systemImage:"plus") { store.newTask += 1 }.help("New Task")
+                Button("New Task",systemImage:"plus") { store.newTask = true }.help("New Task")
             }
             ToolbarSpacer(.fixed,placement:.primaryAction)
             ToolbarItemGroup(placement:.primaryAction) {
@@ -110,7 +110,11 @@ struct Content: View {
         .alert("Couldn’t save changes",isPresented:Binding(get:{store.error != nil},set:{_ in store.error=nil})) {
             Button("OK") { store.error=nil }
         } message: { Text(store.error ?? "") }
-        .onChange(of:store.newTask) { compose() }
+        .onChange(of:store.newTask,initial:true) { _,asked in
+            guard asked else { return }
+            store.newTask = false
+            compose()
+        }
         .onChange(of:store.playing) { _,stage in if stage != nil { close() } }
         .onChange(of:reduced,initial:true) { _,value in store.reduced = value;store.refresh() }
         .onReceive(NotificationCenter.default.publisher(for:NSApplication.didBecomeActiveNotification)) { _ in store.refresh() }
